@@ -10,13 +10,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/capcom6/mariadb-backup-s3/internal/logging"
 	"github.com/capcom6/mariadb-backup-s3/internal/storage"
 )
+
+const unlockTimeout = 5 * time.Second
 
 type Service struct {
 	storage storage.Backend
 
 	options options
+
+	logger logging.Logger
 }
 
 func NewService(storage storage.Backend, opts ...Option) *Service {
@@ -29,6 +34,19 @@ func NewService(storage storage.Backend, opts ...Option) *Service {
 		storage: storage,
 
 		options: *options,
+
+		logger: options.logger,
+	}
+}
+
+func (s *Service) releaseLock(ctx context.Context, l storage.Locker, operation string) {
+	unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
+	defer cancel()
+
+	if err := l.Unlock(unlockCtx); err != nil {
+		s.logger.Error(ctx, "failed to release registry lock", err, logging.Fields{
+			"operation": operation,
+		})
 	}
 }
 
@@ -38,7 +56,7 @@ func (s *Service) Load(ctx context.Context) (*Registry, error) {
 		return nil, fmt.Errorf("failed to create lock: %w", err)
 	}
 	defer func() {
-		_ = l.Unlock(ctx)
+		s.releaseLock(ctx, l, "load")
 	}()
 
 	return s.load(ctx)
@@ -50,7 +68,7 @@ func (s *Service) Append(ctx context.Context, b BackupEntry) (*Registry, error) 
 		return nil, fmt.Errorf("failed to create lock: %w", err)
 	}
 	defer func() {
-		_ = l.Unlock(ctx)
+		s.releaseLock(ctx, l, "append")
 	}()
 
 	reg, err := s.load(ctx)
@@ -73,7 +91,7 @@ func (s *Service) MarkDeleted(ctx context.Context, id string) error {
 		return fmt.Errorf("failed to create lock: %w", err)
 	}
 	defer func() {
-		_ = l.Unlock(ctx)
+		s.releaseLock(ctx, l, "mark_deleted")
 	}()
 
 	reg, err := s.load(ctx)

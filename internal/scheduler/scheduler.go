@@ -298,7 +298,7 @@ func (s *Scheduler) executeJob(ctx context.Context, job repository.Job, jobLogge
 		}
 	}()
 
-	registrySvc := registry.NewService(storageSvc)
+	registrySvc := registry.NewService(storageSvc, registry.WithLogger(jobLogger))
 
 	switch job.Command {
 	case repository.CommandBackup:
