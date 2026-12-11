@@ -424,8 +424,17 @@ mariadb-backup-s3 retention \
 View and manage the backup registry.
 
 ```sh
-mariadb-backup-s3 registry list [options]
+mariadb-backup-s3 registry <command> [options]
 ```
+
+**Subcommands:**
+
+| Command  | Description                                      |
+| -------- | ------------------------------------------------ |
+| `list`   | List backups from the registry                   |
+| `unlock` | Force-remove the registry lock file from storage |
+
+**`registry list` options:**
 
 | Option          | Env Var        | Description                                               | Default      |
 | --------------- | -------------- | --------------------------------------------------------- | ------------ |
@@ -434,6 +443,19 @@ mariadb-backup-s3 registry list [options]
 
 ```sh
 mariadb-backup-s3 registry list \
+  --storage-url="s3://my-bucket/backups"
+```
+
+**`registry unlock` options:**
+
+| Option          | Env Var        | Description | Default      |
+| --------------- | -------------- | ----------- | ------------ |
+| `--storage-url` | `STORAGE__URL` | Storage URL | **required** |
+
+Registry reads and writes take a lock file so concurrent runs cannot modify the registry at the same time. If a process is killed before releasing it, the lock file can remain and block later runs — `registry unlock` removes it:
+
+```sh
+mariadb-backup-s3 registry unlock \
   --storage-url="s3://my-bucket/backups"
 ```
 

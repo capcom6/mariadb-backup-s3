@@ -124,7 +124,7 @@ func (s *AES256GCMService) Encrypt(ctx context.Context, in io.Reader, out io.Wri
 
 		// Use salt as authenticated additional data to bind chunks to stream
 		ad := salt
-		ciphertext := aead.Seal(nil, nonce[:], buf[:n], ad)
+		ciphertext := aead.Seal(nil, nonce[:], buf[:n], ad) //nolint:gosec // false positive: nonce not hardcoded
 
 		// write frame
 		if writeErr := writeFrame(out, ciphertext); writeErr != nil {
