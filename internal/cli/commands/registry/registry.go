@@ -15,6 +15,7 @@ func Command() *cli.Command {
 		Flags:   fl,
 		Commands: []*cli.Command{
 			ListCommand(),
+			UnlockCommand(),
 		},
 	}
 }

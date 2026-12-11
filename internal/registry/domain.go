@@ -67,6 +67,10 @@ type ToolMetadata struct {
 	Method  string `json:"method,omitempty"`
 }
 
+func LockObjectName() string {
+	return fileName + ".lock"
+}
+
 func New() *Registry {
 	return &Registry{
 		Version:   currentVersion,

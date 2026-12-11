@@ -55,6 +55,7 @@ func ListCommand() *cli.Command {
 			if cmd.Bool("rebuild") {
 				opts = append(opts, registry.WithRecovery())
 			}
+			opts = append(opts, registry.WithLogger(logger))
 			registrySvc := registry.NewService(storageSvc, opts...)
 
 			reg, err := registrySvc.Load(ctx)

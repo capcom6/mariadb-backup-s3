@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/capcom6/mariadb-backup-s3/internal/logging"
 	"github.com/capcom6/mariadb-backup-s3/internal/registry"
 	"github.com/capcom6/mariadb-backup-s3/internal/storage"
 )
@@ -38,7 +39,8 @@ func entry(id, filename string, createdAt time.Time, status string) registry.Bac
 
 func buildService(opts ...registry.Option) (*registry.Service, *storage.MockBackend) {
 	backend := &storage.MockBackend{Mock: mock.Mock{}}
-	svc := registry.NewService(backend, opts...)
+	allOpts := append([]registry.Option{registry.WithLogger(logging.NewTestLogger())}, opts...)
+	svc := registry.NewService(backend, allOpts...)
 	return svc, backend
 }
 
@@ -782,4 +784,95 @@ func TestBackupEntryValidate_ZeroSizeOK(t *testing.T) {
 		Tool:       nil,
 	}
 	assert.NoError(t, e.Validate())
+}
+
+func TestReleaseLock_UsesLiveContextWhenParentCanceled(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		run  func(context.Context, *registry.Service) error
+	}{
+		{
+			name: "load",
+			run: func(ctx context.Context, svc *registry.Service) error {
+				_, err := svc.Load(ctx)
+				return err
+			},
+		},
+		{
+			name: "append",
+			run: func(ctx context.Context, svc *registry.Service) error {
+				_, err := svc.Append(ctx, entry("new1", "backup.tar.gz", fixedNow(), registry.StatusReady))
+				return err
+			},
+		},
+		{
+			name: "mark_deleted",
+			run: func(ctx context.Context, svc *registry.Service) error {
+				return svc.MarkDeleted(ctx, "del1")
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			svc, backend := buildService()
+
+			var unlockErr error
+			locker := &storage.MockLocker{Mock: mock.Mock{}}
+			locker.On("Unlock", mock.Anything).Return(nil).Run(func(args mock.Arguments) {
+				unlockErr = args.Get(0).(context.Context).Err()
+			})
+			backend.On("Lock", mock.Anything, ".backup-registry.json").Return(locker, nil)
+			backend.On("Download", mock.Anything, ".backup-registry.json", mock.Anything).
+				Return(nil).
+				Run(func(args mock.Arguments) {
+					w := args.Get(2).(io.Writer)
+					_, _ = w.Write([]byte(validRegistryJSON()))
+				})
+			backend.On("Upload", mock.Anything, ".backup-registry.json", mock.Anything).Return(nil)
+
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+
+			_ = tt.run(ctx, svc)
+
+			require.NoError(t, unlockErr, "Unlock must not receive a cancelled context")
+			locker.AssertExpectations(t)
+		})
+	}
+}
+
+func TestReleaseLock_LogsUnlockFailure(t *testing.T) {
+	t.Parallel()
+	logger := logging.NewTestLogger()
+	svc, backend := buildService(registry.WithLogger(logger))
+
+	locker := &storage.MockLocker{Mock: mock.Mock{}}
+	locker.On("Unlock", mock.Anything).Return(errors.New("delete failed"))
+	backend.On("Lock", mock.Anything, ".backup-registry.json").Return(locker, nil)
+	backend.On("Download", mock.Anything, ".backup-registry.json", mock.Anything).
+		Return(nil).
+		Run(func(args mock.Arguments) {
+			w := args.Get(2).(io.Writer)
+			_, _ = w.Write([]byte(validRegistryJSON()))
+		})
+
+	_, err := svc.Load(context.Background())
+	require.NoError(t, err, "unlock failure must not fail the registry operation")
+
+	logged := false
+	for _, entry := range logger.Entries() {
+		if entry.Message != "failed to release registry lock" {
+			continue
+		}
+		logged = true
+		assert.Equal(t, logging.LogLevelError, entry.Level)
+		assert.Equal(t, "load", entry.Fields["operation"])
+		require.ErrorContains(t, entry.Err, "delete failed")
+	}
+	assert.True(t, logged, "unlock failure must be logged")
+	locker.AssertExpectations(t)
 }

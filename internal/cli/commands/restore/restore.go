@@ -139,6 +139,8 @@ func runRestoreOperation(ctx context.Context, cfg restore.Config, logger logging
 }
 
 func resolveBackupSelection(ctx context.Context, cmd *cli.Command) (backupSelection, error) {
+	logger := logging.GetLogger(ctx)
+
 	backupFile := cmd.StringArg("backup-file")
 	latest := cmd.Bool("latest")
 	backupID := cmd.String("backup-id")
@@ -182,7 +184,7 @@ func resolveBackupSelection(ctx context.Context, cmd *cli.Command) (backupSelect
 		_ = storageSvc.Close()
 	}()
 
-	registrySvc := registry.NewService(storageSvc, registry.WithRecovery())
+	registrySvc := registry.NewService(storageSvc, registry.WithRecovery(), registry.WithLogger(logger))
 	reg, err := registrySvc.Load(ctx)
 	if err != nil {
 		return backupSelection{}, fmt.Errorf("failed to load registry: %w", err)
