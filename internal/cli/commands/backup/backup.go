@@ -109,7 +109,7 @@ func backupAction(ctx context.Context, cmd *cli.Command) error {
 		}
 	}()
 
-	registrySvc := registry.NewService(storageSvc)
+	registrySvc := registry.NewService(storageSvc, registry.WithLogger(logger))
 
 	logger.Info(ctx, "Starting backup execution", logging.Fields{
 		logFieldDBEngine:          cfg.Database.Engine,

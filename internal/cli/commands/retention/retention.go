@@ -110,7 +110,7 @@ func retentionAction(ctx context.Context, cmd *cli.Command) error {
 		}
 	}()
 
-	registrySvc := registry.NewService(storageSvc)
+	registrySvc := registry.NewService(storageSvc, registry.WithLogger(logger))
 
 	logger.Info(ctx, "Starting retention execution", logging.Fields{
 		logFieldStorageURL:  storageCfg.URL,
